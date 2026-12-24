@@ -13,7 +13,16 @@
 class LoraMessage {
     public:
         LoraMessage();
+        LoraMessage(const LoraMessage& other);
+        LoraMessage& operator=(const LoraMessage& other);
         ~LoraMessage();
+
+        // Reserve total space in bytes. Failure leaves this message unchanged.
+        bool reserve(int size);
+        // Failed appends hide partial data. Clear to reuse the allocation.
+        bool valid() const { return _currentSize >= 0; }
+        void clear() { _currentSize = 0; }
+        LoraMessage& addMessageContents(const LoraMessage& message);
         LoraMessage& addUnixtime(uint32_t unixtime);
         LoraMessage& addLatLng(double latitude, double longitude);
         LoraMessage& addUint16(uint16_t i);
@@ -26,9 +35,10 @@ class LoraMessage {
         byte* getBytes();
         int getLength();
     private:
-        LoraEncoder _reallocBuffer(int delta);
+        byte* append(int delta);
         byte* _buffer;
-        int _currentSize;
+        int _currentSize;  // -1 after a failed append
+        int _capacity;
 };
 
 #endif
