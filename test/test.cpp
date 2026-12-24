@@ -91,8 +91,6 @@ TEST_CASE( "LoRa Serialization", "[LoRa]" ) {
     }
 
     SECTION( "write multiple fields to one byte array" ) {
-        byte x[19];
-        LoraEncoder encoder(x);
         byte expected[] = {
             0x1d, 0x4b, 0x7a, 0x57, // Unixtime
             0x64, 0xa6, 0xfa, 0xfd, 0x6a, 0x24, 0x04, 0x09, // coordinate
@@ -103,14 +101,17 @@ TEST_CASE( "LoRa Serialization", "[LoRa]" ) {
             0xe1, 0xfa, 0xc7, 0x42 // raw float
         };
 
+        byte x[sizeof(expected)];
+        LoraEncoder encoder(x);
         encoder.writeUnixtime(1467632413);
         encoder.writeLatLng(-33.905052, 151.26641);
         encoder.writeUint8(10);
         encoder.writeUint16(23453);
         encoder.writeTemperature(80.12);
         encoder.writeHumidity(99.99);
-        encoder.writeRawFloat(99.99);        
+        encoder.writeRawFloat(99.99);
 
+        REQUIRE(encoder.getLength() == sizeof(expected));
         compare_array(expected, x, 0, sizeof(expected));
     }
 }

@@ -22,7 +22,6 @@ message
     .addLatLng(-33.905052, 151.26641);
 
 lora_send_bytes(message.getBytes(), message.getLength());
-delete message;
 ```
 
 TTN side:
@@ -256,11 +255,11 @@ bitmap(input.bytes.slice(x, x + 1)) // { a: true, b: false, c: false, d: false, 
 ## Composition
 
 ### On the Arduino side
-The decoder allows you to write more than one value to a byte array:
+The encoder writes into a caller-supplied buffer. Allocate enough space for all fields before writing.
 ```cpp
 #include "LoraEncoder.h"
 
-byte buffer[19];
+byte buffer[28];
 LoraEncoder encoder(buffer);
 
 encoder.writeUnixtime(1467632413);
@@ -315,7 +314,7 @@ getBytes() == {
     0x1f, 0x4c, // temperature
     0x0f, 0x27, // humidity
     0xe1, 0xfa, 0xc7, 0x42, // 4-byte float
-    0xfd // Bitmap
+    0x02 // Bitmap
 }
 and
 getLength() == 28
