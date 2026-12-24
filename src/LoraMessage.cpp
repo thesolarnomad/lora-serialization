@@ -1,85 +1,111 @@
 #if ARDUINO >= 100
     #include "Arduino.h"
 #endif
-#ifdef ESP_PLATFORM
-    #include <cstdio>
-#endif
 #include <stdlib.h>
+#include <limits.h>
+#include <string.h>
 #include "LoraMessage.h"
 #include "LoraEncoder.h"
 
-LoraMessage::LoraMessage() {
-    _currentSize = 0;
-    _buffer = (byte*) malloc(_currentSize);
+LoraMessage::LoraMessage() : _buffer(NULL), _currentSize(0), _capacity(0) {}
+
+LoraMessage::LoraMessage(const LoraMessage& other) : _buffer(NULL), _currentSize(0), _capacity(0) {
+    addMessageContents(other);
+}
+
+LoraMessage& LoraMessage::operator=(const LoraMessage& other) {
+    if (this != &other) {
+        clear();
+        addMessageContents(other);
+    }
+    return *this;
 }
 
 LoraMessage::~LoraMessage() {
     free(_buffer);
 }
 
-LoraEncoder LoraMessage::_reallocBuffer(int delta) {
-    void* temp = realloc(_buffer, (_currentSize + delta) * sizeof(byte));
-    if (temp == NULL) {
-        free(_buffer);
-        printf("bad memory allocation!");
-        while(true);
-    } else {
-        _buffer = (byte*) temp;
+bool LoraMessage::reserve(int size) {
+    if (!valid() || size < 0) return false;
+    if (size <= _capacity) return true;
+    byte* storage = (byte*) realloc(_buffer, size);
+    if (!storage) return false;
+    _buffer = storage;
+    _capacity = size;
+    return true;
+}
+
+byte* LoraMessage::append(int delta) {
+    if (!valid() || delta > INT_MAX - _currentSize || !reserve(_currentSize + delta)) {
+        _currentSize = -1;
+        return NULL;
     }
-    LoraEncoder encoder(_buffer + _currentSize);
+    byte* dest = _buffer + _currentSize;
     _currentSize += delta;
-    return encoder;
+    return dest;
 }
 
 LoraMessage& LoraMessage::addUnixtime(uint32_t unixtime) {
-    _reallocBuffer(4).writeUnixtime(unixtime);
+    if (byte* p = append(4)) LoraEncoder(p).writeUnixtime(unixtime);
     return *this;
 }
 
 LoraMessage& LoraMessage::addRawFloat(float data) {
-    _reallocBuffer(4).writeRawFloat(data);
+    if (byte* p = append(4)) LoraEncoder(p).writeRawFloat(data);
     return *this;
 }
 
 LoraMessage& LoraMessage::addLatLng(double latitude, double longitude) {
-    _reallocBuffer(8).writeLatLng(latitude, longitude);
+    if (byte* p = append(8)) LoraEncoder(p).writeLatLng(latitude, longitude);
     return *this;
 }
 
 LoraMessage& LoraMessage::addUint16(uint16_t i) {
-    _reallocBuffer(2).writeUint16(i);
+    if (byte* p = append(2)) LoraEncoder(p).writeUint16(i);
     return *this;
 }
 
 LoraMessage& LoraMessage::addUint32(uint32_t i) {
-    _reallocBuffer(4).writeUint32(i);
+    if (byte* p = append(4)) LoraEncoder(p).writeUint32(i);
     return *this;
 }
 
 LoraMessage& LoraMessage::addTemperature(float temperature) {
-    _reallocBuffer(2).writeTemperature(temperature);
+    if (byte* p = append(2)) LoraEncoder(p).writeTemperature(temperature);
     return *this;
 }
 
 LoraMessage& LoraMessage::addUint8(uint8_t i) {
-    _reallocBuffer(1).writeUint8(i);
+    if (byte* p = append(1)) LoraEncoder(p).writeUint8(i);
     return *this;
 }
 
 LoraMessage& LoraMessage::addHumidity(float humidity) {
-    _reallocBuffer(2).writeHumidity(humidity);
+    if (byte* p = append(2)) LoraEncoder(p).writeHumidity(humidity);
+    return *this;
+}
+
+LoraMessage& LoraMessage::addMessageContents(const LoraMessage& message) {
+    const int length = message._currentSize;
+    if (!message.valid()) {
+        _currentSize = -1;
+    } else if (length > 0) {
+        byte* dest = append(length);
+        // Self-append can move the buffer. Read its address only after growing it.
+        if (dest) memcpy(dest, message._buffer, length);
+    }
     return *this;
 }
 
 LoraMessage& LoraMessage::addBitmap(bool a, bool b, bool c, bool d, bool e, bool f, bool g, bool h) {
-    _reallocBuffer(1).writeBitmap(a, b, c, d, e, f, g, h);
+    if (byte* p = append(1)) LoraEncoder(p).writeBitmap(a, b, c, d, e, f, g, h);
     return *this;
 }
 
 int LoraMessage::getLength() {
-    return _currentSize;
+    return valid() ? _currentSize : 0;
 }
 
 byte* LoraMessage::getBytes() {
-    return _buffer;
+    return valid() ? _buffer : NULL;
 }

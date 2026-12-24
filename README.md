@@ -21,8 +21,9 @@ message
     .addUnixtime(1467632413)
     .addLatLng(-33.905052, 151.26641);
 
-lora_send_bytes(message.getBytes(), message.getLength());
-delete message;
+if (message.valid()) {
+    lora_send_bytes(message.getBytes(), message.getLength());
+}
 ```
 
 TTN side:
@@ -256,11 +257,11 @@ bitmap(input.bytes.slice(x, x + 1)) // { a: true, b: false, c: false, d: false, 
 ## Composition
 
 ### On the Arduino side
-The decoder allows you to write more than one value to a byte array:
+The encoder writes into a caller-supplied buffer. Allocate enough space for all fields before writing.
 ```cpp
 #include "LoraEncoder.h"
 
-byte buffer[19];
+byte buffer[28];
 LoraEncoder encoder(buffer);
 
 encoder.writeUnixtime(1467632413);
@@ -304,7 +305,9 @@ message
     .addRawFloat(99.99)
     .addBitmap(false, false, false, false, false, false, true, false);
 
-send(message.getBytes(), message.getLength());
+if (message.valid()) {
+    send(message.getBytes(), message.getLength());
+}
 /*
 getBytes() == {
     0x1d, 0x4b, 0x7a, 0x57, // Unixtime
@@ -315,12 +318,38 @@ getBytes() == {
     0x1f, 0x4c, // temperature
     0x0f, 0x27, // humidity
     0xe1, 0xfa, 0xc7, 0x42, // 4-byte float
-    0xfd // Bitmap
+    0x02 // Bitmap
 }
 and
 getLength() == 28
 */
 ```
+
+#### Combining and reusing messages
+
+`addMessageContents(const LoraMessage&)` appends a copy of the encoded bytes in order, without adding a length or a separator. The decoder uses the same fields as if you had added them individually. An empty source adds nothing. Appending a message to itself repeats its bytes once.
+
+```cpp
+#include "LoraMessage.h"
+
+void sendReading(uint32_t time, float temperature, float humidity) {
+    static LoraMessage reading, packet;
+    reading.clear();
+    packet.clear();
+    if (!reading.reserve(4) || !packet.reserve(8)) return;
+
+    reading.addTemperature(temperature).addHumidity(humidity);
+    packet.addUnixtime(time).addMessageContents(reading);
+    if (packet.valid()) {
+        send(packet.getBytes(), packet.getLength());
+    }
+}
+```
+
+- `reserve(n)` requests space for at least `n` bytes in total. It is optional and returns `false` on failure, leaving the message unchanged. Appending beyond the reserved size grows the buffer as needed.
+- `clear()` resets the length and keeps the allocation for reuse. Copy construction and assignment give each message its own storage.
+- An allocation failure during an append or copy, a length exceeding `INT_MAX`, or an invalid source makes the destination invalid. Until you call `clear()` or assign a valid message, further appends are ignored, `valid()` returns `false`, `getLength()` returns zero and `getBytes()` returns `NULL`.
+- The message owns the pointer from `getBytes()`. Finish using the bytes before changing or destroying the message. A growing buffer can move.
 
 ### Composition in the TTN decoder frontend with the `decode` method
 
